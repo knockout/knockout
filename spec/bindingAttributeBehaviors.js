@@ -359,6 +359,27 @@ describe('Binding attribute syntax', function() {
         expect(testNode).toContainText('Hello Bert, Goodbye');
     });
 
+    it('Should extract the same containerless binding expression however the comment is padded', function() {
+        // startCommentRegex anchors the captured expression between the "ko" keyword and the end of the
+        // comment, so leading/internal/trailing whitespace must not change what gets parsed as bindings.
+        var testCases = [
+            ["ko if: true",                     "if: true"],
+            ["ko  if: true",                    "if: true"],
+            ["ko\tif: true",                    "if: true"],
+            ["  ko  if: true  ",                "if: true  "],
+            ["ko\n  with\n : \n { a: 'b' }\n \t ",  "with\n : \n { a: 'b' }\n \t "],
+            ["ko text: 'a-->b'",                "text: 'a-->b'"],
+            ["ko",                              undefined],
+            ["ko   ",                           undefined],
+            ["koif: true",                      null],
+            ["xko if: true",                    null]
+        ];
+        ko.utils.arrayForEach(testCases, function(testCase) {
+            var comment = document.createComment(testCase[0]);
+            expect(ko.virtualElements.virtualNodeBindingValue(comment)).toEqual(testCase[1]);
+        });
+    });
+
     it('Should reject closing virtual bindings without matching open, when found as a sibling (debug mode)', function() {
         if (!window.DEBUG) return;
         testNode.innerHTML = "x<div></div><!-- /ko -->x";
