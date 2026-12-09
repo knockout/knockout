@@ -6,6 +6,17 @@ ko.expressionRewriting = (function () {
     // This also will not properly handle nested brackets (e.g., obj1[obj2['prop']]; see #911).
     var javaScriptAssignmentTarget = /^(?:[$_a-z][$\w]*|(.+)(\.\s*[$_a-z][$\w]*|\[.+\]))$/i;
 
+    // Binding names are written into the generated binding-evaluator source as single-quoted
+    // string literals, so escape anything that would end such a literal early.
+    var nameEscapes = {"\\": "\\\\", "'": "\\'", "\r": "\\r", "\n": "\\n"},
+        nameEscapeRegex = /[\\'\r\n]/g;
+
+    function quoteName(name) {
+        return "'" + ("" + name).replace(nameEscapeRegex, function (match) {
+            return nameEscapes[match];
+        }) + "'";
+    }
+
     function getWriteableValue(expression) {
         if (ko.utils.arrayIndexOf(javaScriptReservedWords, expression) >= 0)
             return false;
@@ -126,14 +137,14 @@ ko.expressionRewriting = (function () {
                     // For two-way bindings, provide a write method in case the value
                     // isn't a writable observable.
                     var writeKey = typeof twoWayBindings[key] == 'string' ? twoWayBindings[key] : key;
-                    propertyAccessorResultStrings.push("'" + writeKey + "':function(_z){" + writableVal + "=_z}");
+                    propertyAccessorResultStrings.push(quoteName(writeKey) + ":function(_z){" + writableVal + "=_z}");
                 }
             }
             // Values are wrapped in a function so that each value can be accessed independently
             if (makeValueAccessors) {
                 val = 'function(){return ' + val + ' }';
             }
-            resultStrings.push("'" + key + "':" + val);
+            resultStrings.push(quoteName(key) + ":" + val);
         }
 
         var resultStrings = [],
