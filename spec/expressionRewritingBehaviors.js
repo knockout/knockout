@@ -90,6 +90,26 @@ describe('Expression Rewriting', function() {
         expect(rewritten).toEqual("'a':1,'b':2,'c':3");
     });
 
+    it('Should escape quotes in keys so that a key cannot terminate its own string literal', function() {
+        var injected = false;
+
+        // Without escaping, the apostrophes in the key close the generated literal and the rest
+        // of the key is evaluated as code.
+        var rewritten = ko.expressionRewriting.preProcessBindings("a': (injected = true), 'b");
+        expect(rewritten).toEqual("'a\\': (injected = true), \\'b':undefined");
+
+        var evaluated = eval("({" + rewritten + "})");
+        expect(injected).toEqual(false);
+        expect(evaluated).toHaveOwnProperties(["a': (injected = true), 'b"]);
+    });
+
+    it('Should keep a quoted key that contains an apostrophe or a backslash intact', function() {
+        var rewritten = ko.expressionRewriting.preProcessBindings("\"it's\": 1, \"back\\slash\": 2");
+        var evaluated = eval("({" + rewritten + "})");
+        expect(evaluated["it's"]).toEqual(1);
+        expect(evaluated["back\\slash"]).toEqual(2);
+    });
+
     it('(Private API) Should convert writable values to property accessors', function () {
         // Note that both _twoWayBindings and _ko_property_writers are undocumented private APIs.
         // We reserve the right to remove or change either or both of these, especially if we
