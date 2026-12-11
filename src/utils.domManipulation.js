@@ -19,7 +19,9 @@
         mayRequireCreateElementHack = ko.utils.ieVersion <= 8;
 
     function getWrap(tags) {
-        var m = tags.match(/^(?:<!--.*?-->\s*?)*?<([a-z]+)[\s>]/);
+        // The comment body must stop at the first "-->" so that a run of leading comments has only
+        // one possible split; a lazy .*? here can be split exponentially many ways when no tag follows.
+        var m = tags.match(/^(?:<!--(?:(?!-->).)*-->\s*)*<([a-z]+)[\s>]/);
         return (m && lookup[m[1]]) || none;
     }
 
