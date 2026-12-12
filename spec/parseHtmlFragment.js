@@ -88,4 +88,20 @@ describe('Parse HTML fragment', function() {
             }
         });
     });
+
+    it('should parse a run of comments with no following tag in linear time', function () {
+        // Looking for the first tag used to allow a run of comments to be split in exponentially
+        // many ways, so a couple of hundred bytes of comments took minutes to reject.
+        var html = '', i;
+        for (i = 0; i < 28; i++) {
+            html += '<!-- c -->';
+        }
+        html += 'text';
+
+        var startTime = new Date();
+        var parsedNodes = ko.utils.parseHtmlFragment(html, document);
+        expect(new Date() - startTime).toBeLessThan(500);
+        expect(parsedNodes.length).toEqual(29);
+        expect(parsedNodes[28].nodeValue).toEqual('text');
+    });
 });
