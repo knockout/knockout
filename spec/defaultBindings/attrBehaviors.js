@@ -94,4 +94,40 @@ describe('Binding: Attr', function() {
         expect(testNode.childNodes[0].className).toEqual("");
         expect(testNode.childNodes[0].getAttribute("class")).toEqual(null);
     });
+
+    it('Should neutralize script-bearing URL schemes in URL attributes', function() {
+        var url = ko.observable('javascript:alert(1)');
+        testNode.innerHTML = "<a data-bind='attr: { href: url }'></a>";
+        ko.applyBindings({ url: url }, testNode);
+        expect(testNode.childNodes[0].getAttribute('href')).toEqual('unsafe:javascript:alert(1)');
+
+        ko.utils.arrayForEach([
+            '  JaVaScRiPt:alert(1)',
+            'java\tscript:alert(1)',
+            'java\nscript:alert(1)',
+            '\u0001javascript:alert(1)',
+            'vbscript:msgbox(1)',
+            'data:text/html,<script>alert(1)</' + 'script>'
+        ], function(testValue) {
+            url(testValue);
+            expect(testNode.childNodes[0].getAttribute('href')).toEqual('unsafe:' + testValue);
+        });
+
+        ko.utils.arrayForEach([
+            'https://example.com/?q=javascript:alert(1)',
+            '/relative/path',
+            'data:image/png;base64,iVBORw0KGgo='
+        ], function(testValue) {
+            url(testValue);
+            expect(testNode.childNodes[0].getAttribute('href')).toEqual(testValue);
+        });
+    });
+
+    it('Should neutralize script-bearing URL schemes in other URL attributes, but not in non-URL attributes', function() {
+        testNode.innerHTML = "<form data-bind='attr: { action: url, title: url }'><button data-bind='attr: { formaction: url }'></button></form>";
+        ko.applyBindings({ url: 'javascript:alert(1)' }, testNode);
+        expect(testNode.childNodes[0].getAttribute('action')).toEqual('unsafe:javascript:alert(1)');
+        expect(testNode.childNodes[0].getAttribute('title')).toEqual('javascript:alert(1)');
+        expect(testNode.childNodes[0].childNodes[0].getAttribute('formaction')).toEqual('unsafe:javascript:alert(1)');
+    });
 });

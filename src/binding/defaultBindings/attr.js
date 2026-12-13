@@ -1,4 +1,29 @@
 var attrHtmlToJavaScriptMap = { 'class': 'className', 'for': 'htmlFor' };
+
+// Neutralize script-bearing URL schemes in URL attributes by prefixing them with "unsafe:",
+// so a bound value such as "javascript:..." cannot execute script when the element is activated.
+var attrUrlAttributes = {
+    'href': true,
+    'src': true,
+    'action': true,
+    'formaction': true,
+    'xlink:href': true,
+    'background': true,
+    'cite': true,
+    'data': true
+};
+
+function sanitizeAttrUrlValue(attrName, attrValue) {
+    if (!Object.prototype.hasOwnProperty.call(attrUrlAttributes, attrName.toLowerCase())) {
+        return attrValue;
+    }
+    var normalizedValue = attrValue.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
+    if (/^(?:javascript|vbscript):/i.test(normalizedValue) || /^data:text\/html/i.test(normalizedValue)) {
+        return 'unsafe:' + attrValue;
+    }
+    return attrValue;
+}
+
 ko.bindingHandlers['attr'] = {
     'update': function(element, valueAccessor, allBindings) {
         var value = ko.utils.unwrapObservable(valueAccessor()) || {};
@@ -16,7 +41,7 @@ ko.bindingHandlers['attr'] = {
             if (toRemove) {
                 namespace ? element.removeAttributeNS(namespace, attrName) : element.removeAttribute(attrName);
             } else {
-                attrValue = attrValue.toString();
+                attrValue = sanitizeAttrUrlValue(attrName, attrValue.toString());
             }
 
             // In IE <= 7 and IE8 Quirks Mode, you have to use the JavaScript property name instead of the
