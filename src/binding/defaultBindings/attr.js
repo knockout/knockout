@@ -14,7 +14,8 @@ ko.bindingHandlers['attr'] = {
             // (because the absence of the "checked" attr is how to mark an element as not checked, etc.)
             var toRemove = (attrValue === false) || (attrValue === null) || (attrValue === undefined);
             if (toRemove) {
-                namespace ? element.removeAttributeNS(namespace, attrName) : element.removeAttribute(attrName);
+                // removeAttributeNS takes the local name, unlike setAttributeNS below which takes the qualified name
+                namespace ? element.removeAttributeNS(namespace, attrName.substr(prefixLen + 1)) : element.removeAttribute(attrName);
             } else {
                 attrValue = attrValue.toString();
             }
