@@ -33,6 +33,29 @@ describe('Binding: Attr', function() {
         }
     });
 
+    it('Should be able to remove a namespaced attribute', function() {
+        var model = { myValue: ko.observable("first value") };
+        testNode.innerHTML = [
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">',
+                '<g>',
+                    '<a data-bind="attr: { \'xlink:href\': myValue }">',
+                        '<text>foo</text>',
+                    '</a>',
+                '</g>',
+            '</svg>'
+        ].join('');
+
+        ko.applyBindings(model, testNode);
+
+        var anchor = testNode.childNodes[0]/*svg*/.childNodes[0]/*g*/.childNodes[0]/*a*/;
+        if (anchor && "getAttributeNode" in anchor) {
+            expect(anchor.getAttribute('xlink:href')).toEqual('first value');
+
+            model.myValue(null);
+            expect(anchor.getAttribute('xlink:href')).toEqual(null);
+        }
+    });
+
     it('Should be able to set \"name\" attribute, even on IE6-7', function() {
         var myValue = ko.observable("myName");
         testNode.innerHTML = "<input data-bind='attr: { name: myValue }' />";
