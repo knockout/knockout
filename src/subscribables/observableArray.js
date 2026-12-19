@@ -10,6 +10,14 @@ ko.observableArray = function (initialValues) {
 };
 
 ko.observableArray['fn'] = {
+    // An equalityComparer cannot meaningfully compare arrays: the mutation
+    // methods below update the underlying array in place, so by the time a
+    // deferred or rate-limited notification is checked, the old value is
+    // gone and the comparer would be called with the same array twice,
+    // suppressing the notification. Never call it for observable arrays.
+    'equalityComparer': null,
+    isDifferent: function () { return true; },
+
     'remove': function (valueOrPredicate) {
         var underlyingArray = this.peek();
         var removedValues = [];

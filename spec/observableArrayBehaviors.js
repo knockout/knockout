@@ -56,6 +56,25 @@ describe('Observable Array', function() {
         expect(notifiedValues[0][1]).toEqual('Y');
     });
 
+    it('Should not call a custom equalityComparer, so it cannot suppress notifications', function () {
+        var comparerCalls = 0;
+        testObservableArray.equalityComparer = function (a, b) {
+            comparerCalls++;
+            return true; // Claim everything is equal
+        };
+
+        // Writing a new array with equal contents still notifies
+        testObservableArray([1, 2, 3]);
+        expect(notifiedValues.length).toEqual(1);
+
+        // Mutating the array still notifies
+        testObservableArray.push(4);
+        expect(notifiedValues.length).toEqual(2);
+        expect(notifiedValues[1]).toEqual([1, 2, 3, 4]);
+
+        expect(comparerCalls).toEqual(0);
+    });
+
     it('Should be able to mark single items as destroyed', function() {
         var x = {}, y = {};
         testObservableArray([x, y]);

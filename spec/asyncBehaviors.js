@@ -956,6 +956,24 @@ describe('Deferred', function() {
             jasmine.Clock.tick(1);
             expect(changelist).toEqual(undefined);
         });
+
+        it('Should not let a custom equalityComparer suppress the notification of a mutation', function() {
+            // Regression test for #2098: the array is mutated in place, so a
+            // comparer checked at notification time would see the same array
+            // as both the old and new value and could suppress the update.
+            var myArray = ko.observableArray(['Alpha']).extend({deferred:true}),
+                notifySpy = jasmine.createSpy('notifySpy');
+            myArray.equalityComparer = function(a, b) {
+                return JSON.stringify(a) === JSON.stringify(b);
+            };
+            myArray.subscribe(notifySpy);
+
+            myArray.push('Beta');
+            expect(notifySpy).not.toHaveBeenCalled();
+
+            jasmine.Clock.tick(1);
+            expect(notifySpy.argsForCall).toEqual([ [['Alpha', 'Beta']] ]);
+        });
     });
 
     describe('Computed Observable', function() {
