@@ -442,4 +442,14 @@ describe('objectMap', function () {
 
         expect(expectedContext).toEqual(actualContext);
     });
+
+    it('Should not let a "__proto__" property become the prototype of the result', function() {
+        // JSON.parse creates an own property named "__proto__"
+        var source = JSON.parse('{"name":"bob","__proto__":{"isAdmin":true}}');
+        var result = ko.utils.objectMap(source, function(value) { return value; });
+
+        expect(result.name).toEqual("bob");
+        expect(result.isAdmin).toEqual(undefined);
+        expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+    });
 });

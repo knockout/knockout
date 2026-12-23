@@ -219,7 +219,9 @@ ko.utils = (function () {
                 return source;
             var target = {};
             for (var prop in source) {
-                if (hasOwnProperty.call(source, prop)) {
+                // Assigning "__proto__" on the target runs the Object.prototype setter, which replaces
+                // the target's prototype instead of adding a property (e.g. for JSON.parse output)
+                if (hasOwnProperty.call(source, prop) && prop !== "__proto__") {
                     target[prop] = mapping.call(mappingOwner, source[prop], prop, source);
                 }
             }
