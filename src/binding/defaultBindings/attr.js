@@ -1,4 +1,12 @@
 var attrHtmlToJavaScriptMap = { 'class': 'className', 'for': 'htmlFor' };
+
+// A Trusted Types object must reach setAttribute unchanged. Once it's converted to a string, the browser no
+// longer accepts it for attributes such as "srcdoc" or a script's "src" when Trusted Types are enforced.
+function isTrustedTypesObject(value) {
+    return typeof trustedTypes !== 'undefined' &&
+        (trustedTypes['isHTML'](value) || trustedTypes['isScript'](value) || trustedTypes['isScriptURL'](value));
+}
+
 ko.bindingHandlers['attr'] = {
     'update': function(element, valueAccessor, allBindings) {
         var value = ko.utils.unwrapObservable(valueAccessor()) || {};
@@ -16,7 +24,7 @@ ko.bindingHandlers['attr'] = {
             if (toRemove) {
                 namespace ? element.removeAttributeNS(namespace, attrName) : element.removeAttribute(attrName);
             } else {
-                attrValue = attrValue.toString();
+                attrValue = isTrustedTypesObject(attrValue) ? attrValue : attrValue.toString();
             }
 
             // In IE <= 7 and IE8 Quirks Mode, you have to use the JavaScript property name instead of the
