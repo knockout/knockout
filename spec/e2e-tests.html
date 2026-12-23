@@ -64,16 +64,38 @@
 
     if (typeof trustedTypes !== 'undefined') {
         describe('Trusted Types', function() {
+            var policy = trustedTypes.createPolicy('knockout-test', {
+                createHTML: function(s) { return s; },
+                createScriptURL: function(s) { return s; }
+            });
+
             it('HTML binding with TrustedHTML', function() {
-                var policy = trustedTypes.createPolicy('knockout-test', {
-                    createHTML: function(s) { return s; }
-                });
                 var div = document.createElement('div');
                 div.setAttribute('data-bind', 'html: content');
                 document.body.appendChild(div);
                 var trustedHtml = policy.createHTML('<b>bold</b>');
                 ko.applyBindings({ content: trustedHtml }, div);
                 expect(div.innerHTML.toLowerCase()).toContain('<b>bold</b>');
+                ko.cleanNode(div);
+                document.body.removeChild(div);
+            });
+
+            it('Attr binding with TrustedHTML and TrustedScriptURL', function() {
+                var div = document.createElement('div');
+                var iframe = document.createElement('iframe');
+                iframe.setAttribute('data-bind', 'attr: { srcdoc: content }');
+                div.appendChild(iframe);
+                var script = document.createElement('script');
+                script.type = 'text/plain';
+                script.setAttribute('data-bind', 'attr: { src: url }');
+                div.appendChild(script);
+                document.body.appendChild(div);
+                ko.applyBindings({
+                    content: policy.createHTML('<b>bold</b>'),
+                    url: policy.createScriptURL('/trusted.js')
+                }, div);
+                expect(iframe.getAttribute('srcdoc')).toBe('<b>bold</b>');
+                expect(script.getAttribute('src')).toBe('/trusted.js');
                 ko.cleanNode(div);
                 document.body.removeChild(div);
             });

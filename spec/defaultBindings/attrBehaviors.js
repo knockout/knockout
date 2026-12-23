@@ -94,4 +94,26 @@ describe('Binding: Attr', function() {
         expect(testNode.childNodes[0].className).toEqual("");
         expect(testNode.childNodes[0].getAttribute("class")).toEqual(null);
     });
+
+    it('Should pass Trusted Types objects to setAttribute without stringification', function() {
+        if (typeof trustedTypes === 'undefined') {
+            return; // Skip in environments without Trusted Types
+        }
+        var identity = function(s) { return s; };
+        var policy = trustedTypes.createPolicy('knockout-test-attr', { createHTML: identity, createScriptURL: identity });
+        var model = { html: ko.observable(policy.createHTML('<b>trusted</b>')), url: policy.createScriptURL('/trusted.js') };
+        testNode.innerHTML = "<iframe data-bind='attr: { srcdoc: html, \"data-url\": url }'></iframe>";
+        var iframe = testNode.childNodes[0], values = {};
+        spyOn(iframe, 'setAttribute').andCallFake(function(name, value) {
+            values[name] = value;
+        });
+
+        ko.applyBindings(model, testNode);
+        expect(values['srcdoc']).toBe(model.html());
+        expect(values['data-url']).toBe(model.url);
+
+        // Any other value is still converted to a string
+        model.html(123);
+        expect(values['srcdoc']).toBe('123');
+    });
 });
