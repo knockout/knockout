@@ -58,7 +58,14 @@
         };
 
         this['addTemplate'] = function(templateName, templateMarkup) {
-            document.write("<script type='text/html' id='" + templateName + "'>" + templateMarkup + "<" + "/script>");
+            // Register the template as an inert text/html script element via DOM APIs
+            // instead of document.write, so the markup is not parsed as HTML and the
+            // call remains compatible with Trusted Types/CSP restrictions.
+            var templateElement = document.createElement("script");
+            templateElement.type = "text/html";
+            templateElement.id = templateName;
+            templateElement.textContent = templateMarkup;
+            (document.body || document.head || document.documentElement).appendChild(templateElement);
         };
 
         if (jQueryTmplVersion > 0) {
