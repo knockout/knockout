@@ -1,3 +1,21 @@
+describe('parseJson', function() {
+    it('Should parse valid JSON using JSON.parse', function() {
+        expect(ko.utils.parseJson('{"abc":123}')).toEqual({ abc: 123 });
+        expect(ko.utils.parseJson('[1,2,3]')).toEqual([1, 2, 3]);
+    });
+
+    it('Should return null for empty or non-string input', function() {
+        expect(ko.utils.parseJson('')).toBeNull();
+        expect(ko.utils.parseJson('   ')).toBeNull();
+        expect(ko.utils.parseJson(null)).toBeNull();
+        expect(ko.utils.parseJson(undefined)).toBeNull();
+    });
+
+    it('Should throw for invalid JSON instead of evaluating it', function() {
+        expect(function() { ko.utils.parseJson('{abc:123}'); }).toThrow();
+    });
+});
+
 describe('unwrapObservable', function() {
     it('Should return the underlying value of observables', function() {
         var someObject = { abc: 123 },

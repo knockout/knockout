@@ -88,6 +88,17 @@ describe('Templating', function() {
         ko.setTemplateEngine(new ko.nativeTemplateEngine());
     });
 
+    it('jqueryTmpl addTemplate registers an inert text/html script element', function() {
+        var engine = new ko.jqueryTmplTemplateEngine();
+        engine.addTemplate('inertTemplateTest', '<span data-bind="text: name"></span>');
+        var templateElement = document.getElementById('inertTemplateTest');
+        expect(templateElement).not.toBeNull();
+        expect(templateElement.tagName.toLowerCase()).toEqual('script');
+        expect(templateElement.type).toEqual('text/html');
+        expect(templateElement.textContent || templateElement.text).toEqual('<span data-bind="text: name"></span>');
+        templateElement.parentNode.removeChild(templateElement);
+    });
+
     it('Template engines can return an array of DOM nodes', function () {
         ko.setTemplateEngine(new dummyTemplateEngine({ x: [document.createElement("div"), document.createElement("span")] }));
         ko.renderTemplate("x", null);
