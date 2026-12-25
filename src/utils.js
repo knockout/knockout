@@ -557,9 +557,9 @@ ko.utils = (function () {
             if (typeof jsonString == "string") {
                 jsonString = ko.utils.stringTrim(jsonString);
                 if (jsonString) {
-                    if (JSON && JSON.parse) // Use native parsing where available
-                        return JSON.parse(jsonString);
-                    return (new Function("return " + jsonString))(); // Fallback on less safe parsing for older browsers
+                    if (!JSON || !JSON.parse)
+                        throw new Error("Cannot find JSON.parse(). Some browsers (e.g., IE < 8) don't support it natively, but you can overcome this by adding a script reference to json2.js, downloadable from http://www.json.org/json2.js");
+                    return JSON.parse(jsonString);
                 }
             }
             return null;
