@@ -35,33 +35,46 @@
 
     function loadComponentAndNotify(componentName, callback) {
         var subscribable = getObjectOwnProperty(loadingSubscribablesCache, componentName),
-            completedAsync;
+            completedAsync, failed;
         if (!subscribable) {
             // It's not started loading yet. Start loading, and when it's done, move it to loadedDefinitionsCache.
             subscribable = loadingSubscribablesCache[componentName] = new ko.subscribable();
             subscribable.subscribe(callback);
 
-            beginLoadingComponent(componentName, function(definition, config) {
-                var isSynchronousComponent = !!(config && config['synchronous']);
-                loadedDefinitionsCache[componentName] = { definition: definition, isSynchronousComponent: isSynchronousComponent };
-                delete loadingSubscribablesCache[componentName];
+            try {
+                beginLoadingComponent(componentName, function(definition, config) {
+                    if (failed)
+                        return;
 
-                // For API consistency, all loads complete asynchronously. However we want to avoid
-                // adding an extra task schedule if it's unnecessary (i.e., the completion is already
-                // async).
-                //
-                // You can bypass the 'always asynchronous' feature by putting the synchronous:true
-                // flag on your component configuration when you register it.
-                if (completedAsync || isSynchronousComponent) {
-                    // Note that notifySubscribers ignores any dependencies read within the callback.
-                    // See comment in loaderRegistryBehaviors.js for reasoning
-                    subscribable['notifySubscribers'](definition);
-                } else {
-                    ko.tasks.schedule(function() {
+                    var isSynchronousComponent = !!(config && config['synchronous']);
+                    loadedDefinitionsCache[componentName] = { definition: definition, isSynchronousComponent: isSynchronousComponent };
+                    if (loadingSubscribablesCache[componentName] === subscribable)
+                        delete loadingSubscribablesCache[componentName];
+
+                    // For API consistency, all loads complete asynchronously. However we want to avoid
+                    // adding an extra task schedule if it's unnecessary (i.e., the completion is already
+                    // async).
+                    //
+                    // You can bypass the 'always asynchronous' feature by putting the synchronous:true
+                    // flag on your component configuration when you register it.
+                    if (completedAsync || isSynchronousComponent) {
+                        // Note that notifySubscribers ignores any dependencies read within the callback.
+                        // See comment in loaderRegistryBehaviors.js for reasoning
                         subscribable['notifySubscribers'](definition);
-                    });
-                }
-            });
+                    } else {
+                        ko.tasks.schedule(function() {
+                            subscribable['notifySubscribers'](definition);
+                        });
+                    }
+                });
+            } catch (e) {
+                // Ignore any later completion of this load. A subscriber may already
+                // have started a replacement load while being notified.
+                failed = true;
+                if (loadingSubscribablesCache[componentName] === subscribable)
+                    delete loadingSubscribablesCache[componentName];
+                throw e;
+            }
             completedAsync = true;
         } else {
             subscribable.subscribe(callback);
