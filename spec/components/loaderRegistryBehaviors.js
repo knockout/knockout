@@ -313,6 +313,121 @@ describe('Components: Loader registry', function() {
         });
     });
 
+    it('Allows retrying after a loader throws synchronously', function() {
+        this.restoreAfter(ko.components, 'loaders');
+        var attempts = 0, failure = new Error('configuration unavailable');
+        ko.components.loaders = [{
+            getConfig: function(name, callback) {
+                if (++attempts === 1)
+                    throw failure;
+                callback({ synchronous: true });
+            },
+            loadComponent: function(name, config, callback) {
+                callback(testComponentDefinition);
+            }
+        }];
+
+        expect(function() {
+            ko.components.get('retry-component', function() {});
+        }).toThrow(failure);
+
+        var loadedDefinition = null;
+        ko.components.get('retry-component', function(definition) {
+            loadedDefinition = definition;
+        });
+        expect(attempts).toBe(2);
+        expect(loadedDefinition).toBe(testComponentDefinition);
+        ko.components.clearCachedDefinition('retry-component');
+    });
+
+    it('Keeps a replacement load in flight when the original subscriber throws', function() {
+        this.restoreAfter(ko.components, 'loaders');
+        var attempts = 0, finishReplacement,
+            failure = new Error('subscriber failed'), caught,
+            replacementDefinition = { template: [] },
+            definitions = [];
+        ko.components.loaders = [{
+            getConfig: function(name, callback) {
+                attempts++;
+                callback({ synchronous: true });
+            },
+            loadComponent: function(name, config, callback) {
+                if (attempts === 1)
+                    callback(testComponentDefinition);
+                else
+                    finishReplacement = callback;
+            }
+        }];
+
+        function recordDefinition(definition) {
+            definitions.push(definition);
+        }
+
+        try {
+            ko.components.get(testComponentName, function() {
+                ko.components.clearCachedDefinition(testComponentName);
+                ko.components.get(testComponentName, recordDefinition);
+                throw failure;
+            });
+        } catch (e) {
+            caught = e;
+        }
+
+        expect(caught === failure).toBe(true);
+        ko.components.get(testComponentName, recordDefinition);
+        expect(attempts).toBe(2);
+        finishReplacement(replacementDefinition);
+        expect(definitions.length).toBe(2);
+        expect(definitions[0]).toBe(replacementDefinition);
+        expect(definitions[1]).toBe(replacementDefinition);
+    });
+
+    it('Ignores late completion from a failed load while a retry is in flight', function() {
+        this.restoreAfter(ko.components, 'loaders');
+        var finishFailedLoad, finishRetry, attempts = 0,
+            failure = new Error('loader failed'), caught,
+            failedSubscriber = jasmine.createSpy('failedSubscriber'),
+            retryDefinition = { template: [] },
+            definitions = [];
+        ko.components.loaders = [{
+            getConfig: function(name, callback) {
+                callback({ synchronous: true });
+            },
+            loadComponent: function(name, config, callback) {
+                if (++attempts === 1) {
+                    finishFailedLoad = callback;
+                    throw failure;
+                }
+                finishRetry = callback;
+            }
+        }];
+
+        function recordDefinition(definition) {
+            definitions.push(definition);
+        }
+
+        try {
+            ko.components.get(testComponentName, failedSubscriber);
+        } catch (e) {
+            caught = e;
+        }
+
+        expect(caught === failure).toBe(true);
+        ko.components.get(testComponentName, recordDefinition);
+        finishFailedLoad(testComponentDefinition);
+        expect(failedSubscriber).not.toHaveBeenCalled();
+        ko.components.get(testComponentName, recordDefinition);
+        expect(attempts).toBe(2);
+        expect(definitions.length).toBe(0);
+
+        finishRetry(retryDefinition);
+        ko.components.get(testComponentName, recordDefinition);
+        expect(definitions.length).toBe(3);
+        expect(definitions[0]).toBe(retryDefinition);
+        expect(definitions[1]).toBe(retryDefinition);
+        expect(definitions[2]).toBe(retryDefinition);
+    });
+
     it('Only commences a single loading process, even if multiple requests arrive before loading has completed', function() {
         // Set up a mock AMD environment that logs calls
         var someModuleTemplate = [],
