@@ -11,6 +11,185 @@ describe('DOM node disposal', function() {
         expect(didRun).toEqual(true);
     });
 
+    it('Should run remaining disposal callbacks and clear DOM data when one callback throws', function () {
+        var didRun = false, failure = new Error('dispose failed');
+        ko.utils.domNodeDisposal.addDisposeCallback(testNode, function() { throw failure; });
+        ko.utils.domNodeDisposal.addDisposeCallback(testNode, function() { didRun = true; });
+        ko.utils.domData.set(testNode, 'someKey', 'someValue');
+
+        expect(function() { ko.cleanNode(testNode); }).toThrow(failure);
+        expect(didRun).toEqual(true);
+        expect(ko.utils.domData.get(testNode, 'someKey')).toBeUndefined();
+    });
+
+    it('Should preserve the first error across disposal callbacks, external cleanup and comment cleanup', function () {
+        var disposal = ko.utils.domNodeDisposal,
+            failure = new Error('dispose failed'), caught,
+            comment = document.createComment("ko comment"),
+            commentSpy = jasmine.createSpy('commentSpy').andCallFake(function() {
+                throw new Error('dispose failed');
+            });
+
+        this.restoreAfter(disposal, 'cleanExternalData');
+        disposal.cleanExternalData = function(node) {
+            if (node === testNode)
+                throw new Error('dispose failed');
+        };
+        testNode.appendChild(comment);
+        disposal.addDisposeCallback(testNode, function() { throw failure; });
+        disposal.addDisposeCallback(testNode, function() { throw new Error('dispose failed'); });
+        disposal.addDisposeCallback(comment, commentSpy);
+
+        try {
+            ko.cleanNode(testNode);
+        } catch (e) {
+            caught = e;
+        }
+        expect(caught === failure).toBe(true);
+        expect(commentSpy).toHaveBeenCalledWith(comment);
+    });
+
+    it('Should preserve the first error when descendant lookup throws', function () {
+        var failure = new Error('dispose failed'), caught,
+            getDescendants = jasmine.createSpy('getDescendants').andCallFake(function() {
+                throw new Error('descendants unavailable');
+            });
+        this.restoreAfter(testNode, 'getElementsByTagName');
+        testNode.getElementsByTagName = getDescendants;
+        ko.utils.domNodeDisposal.addDisposeCallback(testNode, function() { throw failure; });
+
+        try {
+            ko.cleanNode(testNode);
+        } catch (e) {
+            caught = e;
+        }
+        expect(caught === failure).toBe(true);
+        expect(getDescendants).toHaveBeenCalledWith('*');
+    });
+
+    function verifyLiveListRecovery(spec, failingIndex, callbackError) {
+        // These cases require accessors on a plain object, which IE < 9 doesn't support.
+        if (jasmine.ieVersion < 9 || !Object.defineProperty)
+            return;
+
+        var disposal = ko.utils.domNodeDisposal,
+            first = document.createElement("DIV"),
+            middle = document.createElement("DIV"),
+            last = document.createElement("DIV"),
+            liveList = {}, listFailure = new Error('live list index unavailable'),
+            failedReads = 0, cleaned = [], caught = {};
+
+        testNode.appendChild(first);
+        testNode.appendChild(middle);
+        testNode.appendChild(last);
+        var descendants = testNode.getElementsByTagName('*');
+        Object.defineProperty(liveList, 'length', {
+            get: function() { return descendants.length; }
+        });
+
+        function defineIndex(index) {
+            Object.defineProperty(liveList, index, {
+                get: function() {
+                    if (index === failingIndex && descendants.length === 2) {
+                        failedReads++;
+                        // Keep the rewind slot unreadable. The shifted slot is readable on retry.
+                        if (index === 0 || failedReads === 1)
+                            throw listFailure;
+                    }
+                    return descendants[index];
+                }
+            });
+        }
+        for (var i = 0; i < descendants.length; i++)
+            defineIndex(i);
+
+        spec.restoreAfter(testNode, 'getElementsByTagName');
+        testNode.getElementsByTagName = function() { return liveList; };
+        spec.restoreAfter(disposal, 'cleanExternalData');
+        // External cleanup records repeat visits even after dispose callbacks have been cleared.
+        disposal.cleanExternalData = function(node) {
+            if (node !== testNode)
+                cleaned.push(node);
+        };
+        disposal.addDisposeCallback(middle, function() {
+            testNode.removeChild(middle);
+            if (callbackError)
+                throw callbackError.value;
+        });
+
+        try {
+            ko.cleanNode(testNode);
+        } catch (e) {
+            caught = e;
+        }
+        expect(failedReads).toBeGreaterThan(0);
+        expect(caught === (callbackError ? callbackError.value : listFailure)).toBe(true);
+        expect(cleaned.length).toBe(3);
+        expect(cleaned[0]).toBe(first);
+        expect(cleaned[1]).toBe(middle);
+        expect(cleaned[2]).toBe(last);
+    }
+
+    it('Should clean shifted descendants once in order and preserve a thrown zero when rewind access throws', function () {
+        verifyLiveListRecovery(this, 0, { value: 0 });
+    });
+
+    it('Should clean shifted descendants once in order and preserve thrown undefined when post-cleanup access throws', function () {
+        verifyLiveListRecovery(this, 1, { value: undefined });
+    });
+
+    it('Should clean shifted descendants once in order and rethrow the post-cleanup access error when it is the first error', function () {
+        verifyLiveListRecovery(this, 1);
+    });
+
+    it('Should clean descendants and siblings after a parent dispose callback throws', function () {
+        var disposal = ko.utils.domNodeDisposal,
+            parent = document.createElement("DIV"),
+            firstComment = document.createComment("first"),
+            secondComment = document.createComment("second"),
+            descendant = document.createElement("DIV"),
+            sibling = document.createElement("DIV"),
+            cleaned = [], failure = new Error('parent dispose failed'), caught;
+
+        testNode.appendChild(parent);
+        testNode.appendChild(sibling);
+        parent.appendChild(firstComment);
+        parent.appendChild(secondComment);
+        parent.appendChild(descendant);
+        disposal.addDisposeCallback(testNode, function() { throw failure; });
+        disposal.addDisposeCallback(parent, function() { throw new Error('child dispose failed'); });
+        disposal.addDisposeCallback(firstComment, function() { throw new Error('comment dispose failed'); });
+        disposal.addDisposeCallback(secondComment, function() { cleaned.push('second comment'); });
+        disposal.addDisposeCallback(descendant, function() {
+            cleaned.push('descendant');
+            throw new Error('descendant dispose failed');
+        });
+        disposal.addDisposeCallback(sibling, function() { cleaned.push('sibling'); });
+
+        try {
+            ko.cleanNode(testNode);
+        } catch (e) {
+            caught = e;
+        }
+        expect(caught === failure).toBe(true);
+        expect(cleaned).toEqual(['second comment', 'descendant', 'sibling']);
+    });
+
+    it('Should detach a node before rethrowing a falsy disposal error', function () {
+        var child = document.createElement("DIV"), caught = true;
+        testNode.appendChild(child);
+        ko.utils.domNodeDisposal.addDisposeCallback(child, function() { throw undefined; });
+        ko.utils.domNodeDisposal.addDisposeCallback(child, function() { throw new Error('later failure'); });
+
+        try {
+            ko.removeNode(child);
+        } catch (e) {
+            caught = e;
+        }
+        expect(caught === undefined).toBe(true);
+        expect(child.parentNode).toBeNull();
+    });
+
     it('Should run registered disposal callbacks on descendants when a node is cleaned', function () {
         var didRun = false;
         var childNode = document.createElement("DIV");

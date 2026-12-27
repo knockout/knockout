@@ -16,36 +16,89 @@ ko.utils.domNodeDisposal = new (function () {
         ko.utils.domData.set(node, domDataKey, undefined);
     }
 
-    function cleanSingleNode(node) {
-        // Run all the dispose callbacks
-        var callbacks = getDisposeCallbacksCollection(node, false);
-        if (callbacks) {
-            callbacks = callbacks.slice(0); // Clone, as the array may be modified during iteration (typically, callbacks will remove themselves)
-            for (var i = 0; i < callbacks.length; i++)
-                callbacks[i](node);
+    function recordFirstError(errors, error) {
+        if (!errors.length)
+            errors.push(error);
+    }
+
+    function cleanSingleNode(node, errors) {
+        // Run the dispose callbacks if their collection can be read.
+        try {
+            var callbacks = getDisposeCallbacksCollection(node, false);
+            if (callbacks) {
+                callbacks = callbacks.slice(0); // Clone, as the array may be modified during iteration (typically, callbacks will remove themselves)
+                for (var i = 0; i < callbacks.length; i++) {
+                    try {
+                        callbacks[i](node);
+                    } catch (e) {
+                        recordFirstError(errors, e);
+                    }
+                }
+            }
+        } catch (e) {
+            recordFirstError(errors, e);
         }
 
         // Erase the DOM data
-        ko.utils.domData.clear(node);
+        try {
+            ko.utils.domData.clear(node);
+        } catch (e) {
+            recordFirstError(errors, e);
+        }
 
         // Perform cleanup needed by external libraries (currently only jQuery, but can be extended)
-        ko.utils.domNodeDisposal["cleanExternalData"](node);
+        try {
+            ko.utils.domNodeDisposal["cleanExternalData"](node);
+        } catch (e) {
+            recordFirstError(errors, e);
+        }
 
         // Clear any immediate-child comment nodes, as these wouldn't have been found by
         // node.getElementsByTagName("*") in cleanNode() (comment nodes aren't elements)
-        if (cleanableNodeTypesWithDescendants[node.nodeType]) {
-            cleanNodesInList(node.childNodes, true/*onlyComments*/);
+        try {
+            if (cleanableNodeTypesWithDescendants[node.nodeType]) {
+                cleanNodesInList(node.childNodes, true/*onlyComments*/, errors);
+            }
+        } catch (e) {
+            recordFirstError(errors, e);
         }
     }
 
-    function cleanNodesInList(nodeList, onlyComments) {
-        var cleanedNodes = [], lastCleanedNode;
-        for (var i = 0; i < nodeList.length; i++) {
-            if (!onlyComments || nodeList[i].nodeType === 8) {
-                cleanSingleNode(cleanedNodes[cleanedNodes.length] = lastCleanedNode = nodeList[i]);
-                if (nodeList[i] !== lastCleanedNode) {
-                    while (i-- && ko.utils.arrayIndexOf(cleanedNodes, nodeList[i]) == -1) {}
+    function cleanNodesInList(nodeList, onlyComments, errors) {
+        var cleanedNodes = [], recovering = false;
+        for (var i = 0; ; i++) {
+            try {
+                if (!(i < nodeList.length))
+                    break;
+            } catch (e) {
+                recordFirstError(errors, e);
+                break;
+            }
+
+            try {
+                var node = nodeList[i];
+                if ((onlyComments && node.nodeType !== 8) ||
+                    (recovering && ko.utils.arrayIndexOf(cleanedNodes, node) !== -1))
+                    continue;
+            } catch (e) {
+                recordFirstError(errors, e);
+                continue;
+            }
+
+            cleanedNodes.push(node);
+            cleanSingleNode(node, errors);
+            try {
+                if (nodeList[i] !== node) {
+                    var previousIndex = i;
+                    while (previousIndex-- && ko.utils.arrayIndexOf(cleanedNodes, nodeList[previousIndex]) == -1) {}
+                    i = previousIndex;
                 }
+            } catch (e) {
+                recordFirstError(errors, e);
+                // Retry this index and any earlier slots into which uncleaned nodes may have shifted.
+                // During recovery, each restart requires cleaning a previously unseen node.
+                recovering = true;
+                i = -1;
             }
         }
     }
@@ -68,24 +121,42 @@ ko.utils.domNodeDisposal = new (function () {
 
         cleanNode : function(node) {
             ko.dependencyDetection.ignore(function () {
-                // First clean this node, where applicable
-                if (cleanableNodeTypes[node.nodeType]) {
-                    cleanSingleNode(node);
+                // Share the first cleanup error across the traversal, including falsy thrown values.
+                var errors = [];
+                try {
+                    // First clean this node, where applicable
+                    if (cleanableNodeTypes[node.nodeType]) {
+                        cleanSingleNode(node, errors);
 
-                    // ... then its descendants, where applicable
-                    if (cleanableNodeTypesWithDescendants[node.nodeType]) {
-                        cleanNodesInList(node.getElementsByTagName("*"));
+                        // ... then its descendants, where applicable
+                        if (cleanableNodeTypesWithDescendants[node.nodeType]) {
+                            cleanNodesInList(node.getElementsByTagName("*"), false/*onlyComments*/, errors);
+                        }
                     }
+                } catch (e) {
+                    recordFirstError(errors, e);
                 }
+                if (errors.length)
+                    throw errors[0];
             });
 
             return node;
         },
 
         removeNode : function(node) {
-            ko.cleanNode(node);
-            if (node.parentNode)
-                node.parentNode.removeChild(node);
+            var errors = [];
+            try {
+                ko.cleanNode(node);
+            } catch (e) {
+                errors.push(e);
+            }
+            try {
+                if (node.parentNode)
+                    node.parentNode.removeChild(node);
+            } finally {
+                if (errors.length)
+                    throw errors[0];
+            }
         },
 
         "cleanExternalData" : function (node) {
