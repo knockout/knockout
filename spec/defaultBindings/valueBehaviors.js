@@ -115,6 +115,22 @@ describe('Binding: Value', function() {
         expect(model.modelProperty123).toEqual("789");
     });
 
+    it('Should write to the property selected by nested indexes in the binding context', function () {
+        // https://github.com/knockout/knockout/issues/911
+        var model = {
+            model: "fields", fields: { title: { optionsText: "name" } },
+            key: "title", item: { name: "initial", other: "untouched" }
+        };
+        testNode.innerHTML = "<div data-bind='with: key'><div data-bind='with: $root.item'>" +
+            "<input data-bind='value: $data[$root[$parents[1].model][$parent].optionsText]' /></div></div>";
+        ko.applyBindings(model, testNode);
+        var input = testNode.getElementsByTagName("input")[0];
+        expect(input.value).toEqual("initial");
+        input.value = "updated";
+        ko.utils.triggerEvent(input, "change");
+        expect(model.item).toEqual({ name: "updated", other: "untouched" });
+    });
+
     it('Should be able to read and write to a property of an object returned by a function', function () {
         var mySetter = { set: 666 };
         var model = {

@@ -1,14 +1,16 @@
 ko.expressionRewriting = (function () {
     var javaScriptReservedWords = ["true", "false", "null", "undefined"];
 
-    // Matches something that can be assigned to--either an isolated identifier or something ending with a property accessor
-    // This is designed to be simple and avoid false negatives, but could produce false positives (e.g., a+b.c).
-    // This also will not properly handle nested brackets (e.g., obj1[obj2['prop']]; see #911).
-    var javaScriptAssignmentTarget = /^(?:[$_a-z][$\w]*|(.+)(\.\s*[$_a-z][$\w]*|\[.+\]))$/i;
+    // Match an isolated identifier or a trailing dot accessor. This can also match read-only expressions such as a+b.c.
+    var javaScriptAssignmentTarget = /^(?:[$_a-z][$\w]*|(.+)(\.\s*[$_a-z][$\w]*))$/i;
 
     function getWriteableValue(expression) {
         if (ko.utils.arrayIndexOf(javaScriptReservedWords, expression) >= 0)
             return false;
+        if (expression.charAt(expression.length - 1) === ']') {
+            var start = getIndexAccessorStart(expression);
+            return start > 0 && 'Object(' + expression.slice(0, start) + ')' + expression.slice(start);
+        }
         var match = expression.match(javaScriptAssignmentTarget);
         return match === null ? false : match[1] ? ('Object(' + match[1] + ')' + match[2]) : expression;
     }
@@ -42,6 +44,41 @@ ko.expressionRewriting = (function () {
         // Match end of previous token to determine whether a slash is a division or regex.
         divisionLookBehind = /[\])"'A-Za-z0-9_$]+$/,
         keywordRegexLookBehind = {'in':1,'return':1,'typeof':1};
+
+    function isDivision(previousToken) {
+        var match = previousToken.match(divisionLookBehind);
+        return match && !keywordRegexLookBehind[match[0]];
+    }
+
+    // Find the opening bracket paired with the final ']', ignoring brackets in strings (#911).
+    // Only the first character of a binding token can be a structural delimiter.
+    function getIndexAccessorStart(expression) {
+        var depth = 0, start = -1, match, previousToken;
+        bindingToken.lastIndex = 0;
+        while (match = bindingToken.exec(expression)) {
+            var token = match[0], c = token.charAt(0);
+            if (c === '/' && token.length > 1 && previousToken && isDivision(previousToken)) {
+                // Re-scan after a division slash so that rows[i/2][j/2] keeps both accessors.
+                bindingToken.lastIndex = match.index + 1;
+                token = '/';
+            }
+            if (c === '[' || c === '(' || c === '{') {
+                if (!depth && previousToken && c === '[')
+                    // Allow data?.rows[i] and data?.[key][i], but not a final optional access (data?.[i]).
+                    start = /\?\.\s*$/.test(previousToken) ? -1 : match.index;
+                ++depth;
+            } else {
+                if (c === ']' || c === ')' || c === '}')
+                    --depth;
+                // A top-level operator can make the expression read-only, e.g. flag ? a : [b[i]].
+                if (!depth && (/\?(?!\.)|[:,+*\/%&|^!~=<>-]/.test(token) ||
+                    /^(typeof|void|delete)(\s|$)|([^\s.]\s+|[)\]}])(in|instanceof)(\s|$)/.test(token)))
+                    return -1;
+            }
+            previousToken = token;
+        }
+        return depth ? -1 : start;
+    }
 
     function parseObjectLiteral(objectLiteralString) {
         // Trim leading and trailing spaces from the string
@@ -80,8 +117,7 @@ ko.expressionRewriting = (function () {
                 // A set of slashes is initially matched as a regular expression, but could be division
                 } else if (c === 47 && i && tok.length > 1) {  // "/"
                     // Look at the end of the previous token to determine if the slash is actually division
-                    var match = toks[i-1].match(divisionLookBehind);
-                    if (match && !keywordRegexLookBehind[match[0]]) {
+                    if (isDivision(toks[i-1])) {
                         // The slash is actually a division punctuator; re-parse the remainder of the string (not including the slash)
                         str = str.substr(str.indexOf(tok) + 1);
                         toks = str.match(bindingToken);
