@@ -118,6 +118,10 @@ ko.utils = (function () {
     return {
         fieldsIncludedWithJsonPost: ['authenticity_token', /^__RequestVerificationToken(_.*)?$/],
 
+        isArray: Array.isArray || function (value) {
+            return Object.prototype.toString.call(value) === "[object Array]";
+        },
+
         arrayForEach: function (array, action, actionOwner) {
             for (var i = 0, j = array.length; i < j; i++) {
                 action.call(actionOwner, array[i], i, array);

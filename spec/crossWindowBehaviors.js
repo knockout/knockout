@@ -68,4 +68,43 @@ describe('Cross-window support', function() {
             });
         }
     });
+
+    describe('Arrays from another window', function() {
+        var frame;
+
+        beforeEach(jasmine.prepareTestNode);
+        beforeEach(function() {
+            frame = document.body.appendChild(document.createElement('iframe'));
+        });
+
+        afterEach(function() {
+            ko.removeNode(testNode);
+            document.body.removeChild(frame);
+        });
+
+        it('Should check and update only the values in the bound array', function() {
+            var values = ko.observableArray(new frame.contentWindow.Array('a', 'b'));
+            testNode.innerHTML = "<input type='checkbox' value='a' data-bind='checked: values' />"
+                              + "<input type='checkbox' value='c' data-bind='checked: values' />";
+            ko.applyBindings({ values: values }, testNode);
+
+            expect(testNode).toHaveCheckedStates([true, false]);
+            ko.utils.triggerEvent(testNode.childNodes[0], 'click');
+            expect(values()).toEqual(['b']);
+            ko.utils.triggerEvent(testNode.childNodes[1], 'click');
+            expect(values()).toEqual(['b', 'c']);
+        });
+
+        it('Should map array entries and respect custom toJSON functions', function() {
+            var values = new frame.contentWindow.Array(ko.observable('a'), 'b');
+            values.extra = 'ignored';
+            var mapped = ko.toJS({ values: values }).values;
+            expect(mapped instanceof Array).toEqual(true);
+            expect(mapped.extra).toBeUndefined();
+            expect(ko.utils.parseJson(ko.toJSON(values))).toEqual(['a', 'b']);
+
+            values.toJSON = function() { return this.join('-'); };
+            expect(ko.toJSON(values)).toEqual('"a-b"');
+        });
+    });
 });
