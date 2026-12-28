@@ -115,6 +115,26 @@ describe('registerEventHandler', function() {
     });
 });
 
+describe('triggerEvent', function() {
+    it('should dispatch popstate on the current window (issue #1888)', function() {
+        if (!window.addEventListener)
+            return;
+
+        this.restoreAfter(ko.options, 'useOnlyNativeEvents');
+        ko.options.useOnlyNativeEvents = true;
+
+        var handler = jasmine.createSpy('popstate');
+        window.addEventListener('popstate', handler, false);
+        this.after(function() {
+            window.removeEventListener('popstate', handler, false);
+        });
+
+        ko.utils.triggerEvent(window, 'popstate');
+        expect(handler.calls.length).toBe(1);
+        expect(handler.calls[0].args[0].target).toBe(window);
+    });
+});
+
 describe('cloneNodes', function () {
     beforeEach(jasmine.prepareTestNode);
 

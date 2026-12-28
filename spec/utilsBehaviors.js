@@ -29,6 +29,20 @@ describe('unwrapObservable', function() {
     });
 });
 
+describe('triggerEvent', function() {
+    it('should reject non-DOM targets other than the current window', function() {
+        var targets = [null, undefined, {}];
+        if (typeof window === 'undefined' && typeof global !== 'undefined')
+            targets.push(global);
+
+        ko.utils.arrayForEach(targets, function(target) {
+            expect(function() {
+                ko.utils.triggerEvent(target, 'popstate');
+            }).toThrow("element must be a DOM node when calling triggerEvent");
+        });
+    });
+});
+
 describe('arrayForEach', function () {
     it('Should go call the callback for each element of the array, in order', function () {
         var callback = jasmine.createSpy('callback');
