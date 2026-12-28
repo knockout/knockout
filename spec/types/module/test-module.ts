@@ -1,6 +1,14 @@
 import * as ko from "knockout";
 declare var $: any;
 
+function test_triggerEvent() {
+    ko.utils.triggerEvent(window, "popstate");
+    ko.utils.triggerEvent(document, "change");
+    ko.utils.triggerEvent(document.body, "click");
+    // @ts-expect-error - An arbitrary event target is not a DOM node or the current window
+    ko.utils.triggerEvent(new EventTarget(), "change");
+}
+
 function test_creatingVMs() {
     const myViewModel = {
         personName: ko.observable('Bob'),

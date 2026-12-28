@@ -422,7 +422,9 @@ ko.utils = (function () {
         },
 
         triggerEvent: function (element, eventType) {
-            if (!(element && element.nodeType))
+            // Outside a browser, window can refer to the Node.js global object.
+            var isCurrentWindow = element === window && document && window['window'] === window;
+            if (!(element && element.nodeType) && !isCurrentWindow)
                 throw new Error("element must be a DOM node when calling triggerEvent");
 
             // For click events on checkboxes and radio buttons, jQuery toggles the element checked state *after* the

@@ -1026,7 +1026,7 @@ export module utils {
 
     export function toggleDomNodeCssClass(node: Element, className: string, shouldHaveClass?: boolean): void;
 
-    export function triggerEvent(element: Element, eventType: string): void;
+    export function triggerEvent(element: Element | Document | typeof window, eventType: string): void;
 
     export function unwrapObservable<T = any>(value: MaybeSubscribable<T>): T;
 }
