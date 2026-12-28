@@ -149,6 +149,41 @@ describe('Expression Rewriting', function() {
         }
     });
 
+    it('Should write through consecutive accessors with a nested index evaluated once per write', function() {
+        var rows = [['a', 'b']], keys = [1, 0], calls = 0;
+        function next() { return calls++; }
+        var rewritten = ko.expressionRewriting.preProcessBindings("value: rows[0][keys[next()]]", {valueAccessors:true});
+        var bindings = eval("({" + rewritten + "})");
+        var write = bindings._ko_property_writers().value;
+        expect(calls).toEqual(0);
+        write("first");
+        expect(calls).toEqual(1);
+        expect(rows[0]).toEqual(['a', 'first']);
+        write("second");
+        expect(calls).toEqual(2);
+        expect(rows[0]).toEqual(['second', 'first']);
+    });
+
+    it('Should ignore brackets in quoted property names when generating a writer', function() {
+        var obj = { "a]b[c": "old" };
+        var rewritten = ko.expressionRewriting.preProcessBindings("value: obj['a]b[c']");
+        var bindings = eval("({" + rewritten + "})");
+        bindings._ko_property_writers.value("new");
+        expect(obj["a]b[c"]).toEqual("new");
+    });
+
+    it('Should preserve optional chaining in the object before a final index', function() {
+        // Inspect the generated source so this test also runs in browsers without optional chaining.
+        var rewritten = ko.expressionRewriting.preProcessBindings("value: data?.rows[i], textInput: data?.[key][i]");
+        expect(rewritten).toContain("Object(data?.rows)[i]");
+        expect(rewritten).toContain("Object(data?.[key])[i]");
+    });
+
+    it('Should not generate writers for array literals containing indexed values', function() {
+        var rewritten = ko.expressionRewriting.preProcessBindings("value: [items[i]], checked: flag ? items : [items[i]]");
+        expect(rewritten).not.toContain("_ko_property_writers");
+    });
+
     it('Should be able to eval rewritten literals that contain unquoted keywords as keys', function() {
         var rewritten = ko.expressionRewriting.preProcessBindings("if: true");
         expect(rewritten).toEqual("'if':true");
