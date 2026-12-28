@@ -314,6 +314,48 @@ describe('Binding: Value', function() {
     });
 
     describe('For select boxes', function() {
+        it('Should synchronize existing options in both directions with applyBindingsToNode', function() {
+            var selected = ko.observable("B");
+            testNode.innerHTML = "<select><option>A</option><option>B</option><option>C</option></select>";
+            var select = testNode.firstChild;
+            ko.applyBindingsToNode(select, { value: selected });
+            expect(select.selectedIndex).toEqual(1);
+
+            selected("C");
+            expect(select.selectedIndex).toEqual(2);
+            select.selectedIndex = 1;
+            ko.utils.triggerEvent(select, "change");
+            expect(selected()).toEqual("B");
+
+            expect(selected.getSubscriptionsCount()).toEqual(1);
+            ko.applyBindingsToDescendants({}, select);
+            expect(selected.getSubscriptionsCount()).toEqual(1);
+            ko.removeNode(select);
+            expect(selected.getSubscriptionsCount()).toEqual(0);
+        });
+
+        it('Should preserve the model until option values are bound separately', function() {
+            var selected = ko.observable("B");
+            testNode.innerHTML = "<select><option>A</option><option data-bind='value: id'></option></select>";
+            var select = testNode.firstChild;
+            ko.applyBindingsToNode(select, { value: selected });
+            expect(selected()).toEqual("B");
+
+            ko.applyBindingsToDescendants({ id: "B" }, select);
+            expect(selected()).toEqual("B");
+            expect(select.selectedIndex).toEqual(1);
+        });
+
+        it('Should ignore the initial change event from a later options binding', function() {
+            var selected = ko.observable("B");
+            testNode.innerHTML = "<select><option>A</option><option>B</option></select>";
+            var select = testNode.firstChild;
+            ko.applyBindingsToNode(select, { value: selected });
+            ko.applyBindingsToNode(select, { options: ["A", "B"] });
+            expect(selected()).toEqual("B");
+            expect(select.selectedIndex).toEqual(1);
+        });
+
         it('Should update selectedIndex when the model changes (options specified before value)', function() {
             var observable = new ko.observable('B');
             testNode.innerHTML = "<select data-bind='options:[\"A\", \"B\"], value:myObservable'></select>";
