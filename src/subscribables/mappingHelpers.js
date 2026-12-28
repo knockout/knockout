@@ -28,10 +28,11 @@
         if (!canHaveProperties)
             return rootObject;
 
-        var outputProperties = rootObject instanceof Array ? [] : {};
+        var isArray = ko.utils.isArray(rootObject),
+            outputProperties = isArray ? [] : {};
         visitedObjects.save(rootObject, outputProperties);
 
-        visitPropertiesOrArrayEntries(rootObject, function(indexer) {
+        visitPropertiesOrArrayEntries(rootObject, isArray, function(indexer) {
             var propertyValue = mapInputCallback(rootObject[indexer]);
 
             switch (typeof propertyValue) {
@@ -56,8 +57,8 @@
         return outputProperties;
     }
 
-    function visitPropertiesOrArrayEntries(rootObject, visitorCallback) {
-        if (rootObject instanceof Array) {
+    function visitPropertiesOrArrayEntries(rootObject, isArray, visitorCallback) {
+        if (isArray) {
             for (var i = 0; i < rootObject.length; i++)
                 visitorCallback(i);
 
