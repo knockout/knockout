@@ -96,7 +96,7 @@ ko.bindingHandlers['value'] = {
                     if (tagName === "select") {
                         var allowUnset = allBindings.get('valueAllowUnset');
                         ko.selectExtensions.writeValue(element, newValue, allowUnset);
-                        if (!allowUnset && newValue !== ko.selectExtensions.readValue(element)) {
+                        if (childrenComplete && !allowUnset && newValue !== ko.selectExtensions.readValue(element)) {
                             // If you try to set a model value that can't be represented in an already-populated dropdown, reject that change,
                             // because you're not allowed to have a model value that disagrees with a visible UI selection.
                             ko.dependencyDetection.ignore(valueUpdateHandler);
@@ -109,15 +109,27 @@ ko.bindingHandlers['value'] = {
         }
 
         if (tagName === "select") {
-            var updateFromModelComputed;
+            var updateFromModelComputed, childrenComplete = false;
             ko.utils.registerEventHandler(element, "change", function() {
-                if (updateFromModelComputed)
-                    valueUpdateHandler()
+                if (updateFromModelComputed && (childrenComplete || !ko.utils.domData.get(element, optionsBindingKey)))
+                    valueUpdateHandler();
             });
+            // Node-only bindings may never receive childrenComplete. Use existing options, but
+            // don't write a mismatched selection back before descendants have been bound.
+            var startUpdating = function () {
+                updateFromModelComputed = ko.computed(updateFromModel, null, { disposeWhenNodeIsRemoved: element });
+            };
+            allBindings[onNodeBound] = function () {
+                if (!updateFromModelComputed && !element.multiple && element.options.length) {
+                    startUpdating();
+                }
+            };
             ko.bindingEvent.subscribe(element, ko.bindingEvent.childrenComplete, function () {
+                var first = !childrenComplete;
+                childrenComplete = true;
                 if (!updateFromModelComputed) {
-                    updateFromModelComputed = ko.computed(updateFromModel, null, { disposeWhenNodeIsRemoved: element });
-                } else if (allBindings.get('valueAllowUnset')) {
+                    startUpdating();
+                } else if (first || allBindings.get('valueAllowUnset')) {
                     updateFromModel();
                 } else {
                     valueUpdateHandler();

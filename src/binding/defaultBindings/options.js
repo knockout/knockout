@@ -1,8 +1,12 @@
 var captionPlaceholder = {};
+var optionsBindingKey = ko.utils.domData.nextKey();
 ko.bindingHandlers['options'] = {
     'init': function(element) {
         if (ko.utils.tagNameLower(element) !== "select")
             throw new Error("options binding applies only to SELECT elements");
+
+        // A separately applied value binding must ignore the initial change event.
+        ko.utils.domData.set(element, optionsBindingKey, true);
 
         // Remove all existing <option>s.
         while (element.length > 0) {

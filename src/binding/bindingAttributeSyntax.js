@@ -1,3 +1,5 @@
+var onNodeBound = ko.utils.createSymbolOrString('_ko_onNodeBound');
+
 (function () {
     // Hide or don't minify context properties, see https://github.com/knockout/knockout/issues/2294
     var contextSubscribable = ko.utils.createSymbolOrString('_subscribable');
@@ -531,6 +533,9 @@
         }
 
         var shouldBindDescendants = bindingHandlerThatControlsDescendantBindings === undefined;
+        if (sourceBindings && shouldBindDescendants && allBindings && allBindings[onNodeBound]) {
+            allBindings[onNodeBound]();
+        }
         return {
             'shouldBindDescendants': shouldBindDescendants,
             'bindingContextForDescendants': shouldBindDescendants && contextToExtend
