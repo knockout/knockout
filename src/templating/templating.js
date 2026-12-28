@@ -83,7 +83,10 @@
         var templateDocument = (firstTargetNode || template || {}).ownerDocument;
         var templateEngineToUse = (options['templateEngine'] || _templateEngine);
         ko.templateRewriting.ensureTemplateIsRewritten(template, templateEngineToUse, templateDocument);
-        var renderedNodesArray = templateEngineToUse['renderTemplate'](template, bindingContext, options, templateDocument);
+        // Virtual elements and replaced nodes receive their content as siblings.
+        var templateParent = firstTargetNode && (renderMode == "replaceNode" || firstTargetNode.nodeType == 8)
+            ? firstTargetNode.parentNode : firstTargetNode;
+        var renderedNodesArray = templateEngineToUse['renderTemplate'](template, bindingContext, options, templateDocument, templateParent);
 
         // Loosely check result is an array of DOM nodes
         if ((typeof renderedNodesArray.length != "number") || (renderedNodesArray.length > 0 && typeof renderedNodesArray[0].nodeType != "number"))
