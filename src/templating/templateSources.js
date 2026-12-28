@@ -33,7 +33,7 @@
         templateTemplate = 3,
         templateElement = 4;
 
-    ko.templateSources.domElement = function(element) {
+    ko.templateSources.domElement = function(element, templateParent) {
         this.domElement = element;
 
         if (element) {
@@ -44,6 +44,11 @@
                     // For browsers with proper <template> element support, where the .content property gives a document fragment
                 tagNameLower == "template" && element.content && element.content.nodeType === 11 ? templateTemplate :
                 templateElement;
+
+            // Children of SVG integration points are parsed as HTML.
+            this.isSvg = this.templateType === templateScript && templateParent &&
+                templateParent.namespaceURI === "http://www.w3.org/2000/svg" &&
+                !/^(foreignObject|desc|title)$/.test(templateParent.localName);
         }
     }
 
@@ -93,9 +98,21 @@
                 // parse and cache the nodes whenever there's new text content available. This allows
                 // the user to update the template content by updating the text of template node.
                 var text = this['text']();
+                if (!text && this.templateType === templateScript)
+                    return;
                 if (text && text !== templateData.textData) {
-                    nodes = ko.utils.parseHtmlForTemplateNodes(text, element.ownerDocument);
-                    setTemplateDomData(element, {containerData: nodes, textData: text, alwaysCheckText: true});
+                    templateData = {textData: text, alwaysCheckText: true};
+                    setTemplateDomData(element, templateData);
+                }
+                // A single script can supply both HTML and SVG render targets.
+                if (this.isSvg) {
+                    if (!templateData.svgContainerData)
+                        templateData.svgContainerData = ko.utils.parseHtmlFragment("<svg>" + text + "</svg>", element.ownerDocument)[0];
+                    nodes = templateData.svgContainerData;
+                } else if (templateData.alwaysCheckText) {
+                    if (!templateData.containerData)
+                        templateData.containerData = ko.utils.parseHtmlForTemplateNodes(text, element.ownerDocument);
+                    nodes = templateData.containerData;
                 }
             }
             return nodes;

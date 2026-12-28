@@ -48,6 +48,66 @@ describe('Native template engine', function() {
             testRenderTemplate(testScriptTemplate, "testScriptTemplate", "text");
         });
 
+        if (document.createElementNS && document.createElementNS("http://www.w3.org/2000/svg", "svg").createSVGRect) {
+            describe('SVG script templates', function () {
+                var svgNamespace = "http://www.w3.org/2000/svg", template;
+
+                beforeEach(function () {
+                    template = ensureNodeExistsAndIsEmpty("shapeTemplate", "script", "text/html");
+                });
+
+                afterEach(function () {
+                    ko.removeNode(template);
+                });
+
+                it('creates SVG shapes and binds their attributes', function () {
+                    template.text = "<circle data-bind='attr: { r: radius }'/><path d='M0 0H5'/>";
+                    testNode.innerHTML = "<svg><g data-bind=\"template: 'shapeTemplate'\"></g></svg>";
+                    var radius = ko.observable(3), group = testNode.firstChild.firstChild;
+                    ko.applyBindings({ radius: radius }, testNode);
+
+                    expect(group.firstChild.namespaceURI).toEqual(svgNamespace);
+                    expect(group.lastChild.namespaceURI).toEqual(svgNamespace);
+                    expect(group.firstChild.getAttribute("r")).toEqual("3");
+                    radius(5);
+                    expect(group.firstChild.getAttribute("r")).toEqual("5");
+                });
+
+                it('reuses a template in HTML, SVG and foreignObject and picks up edits', function () {
+                    template.text = "<a></a>";
+                    testNode.innerHTML = "<div></div><svg><g></g><foreignObject></foreignObject></svg>";
+                    var html = testNode.firstChild, group = testNode.lastChild.firstChild, foreignObject = group.nextSibling;
+
+                    ko.renderTemplate(template.id, {}, null, html);
+                    ko.renderTemplate(template.id, {}, null, group);
+                    ko.renderTemplate(template.id, {}, null, foreignObject);
+                    expect(html.firstChild.namespaceURI).toEqual(testNode.namespaceURI);
+                    expect(group.firstChild.namespaceURI).toEqual(svgNamespace);
+                    expect(foreignObject.firstChild.namespaceURI).toEqual(testNode.namespaceURI);
+
+                    template.text = "<a id='changed'></a>";
+                    ko.renderTemplate(template.id, {}, null, group);
+                    ko.renderTemplate(template.id, {}, null, html);
+                    expect(group.firstChild.id).toEqual("changed");
+                    expect(group.firstChild.namespaceURI).toEqual(svgNamespace);
+                    expect(html.firstChild.id).toEqual("changed");
+                    expect(html.firstChild.namespaceURI).toEqual(testNode.namespaceURI);
+                });
+
+                it('uses the parent of a virtual foreach or a replaced node', function () {
+                    template.text = "<a></a>";
+                    testNode.innerHTML = "<svg><!-- ko template: { name: 'shapeTemplate', foreach: [1, 2] } --><!-- /ko --></svg>";
+                    ko.applyBindings({}, testNode);
+                    var svg = testNode.firstChild;
+                    expect(svg.childNodes[1].namespaceURI).toEqual(svgNamespace);
+                    expect(svg.childNodes[2].namespaceURI).toEqual(svgNamespace);
+
+                    ko.renderTemplate(template.id, {}, null, svg, "replaceNode");
+                    expect(testNode.firstChild.namespaceURI).toEqual(testNode.namespaceURI);
+                });
+            });
+        }
+
         it('can fetch template from <textarea> elements and data-bind on results', function () {
             var testTextAreaTemplate = ensureNodeExistsAndIsEmpty("testTextAreaTemplate", "textarea"),
                 prop = "value";

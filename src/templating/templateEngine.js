@@ -35,14 +35,14 @@ ko.templateEngine.prototype['createJavaScriptEvaluatorBlock'] = function (script
     throw new Error("Override createJavaScriptEvaluatorBlock");
 };
 
-ko.templateEngine.prototype['makeTemplateSource'] = function(template, templateDocument) {
+ko.templateEngine.prototype['makeTemplateSource'] = function(template, templateDocument, templateParent) {
     // Named template
     if (typeof template == "string") {
         templateDocument = templateDocument || document;
         var elem = templateDocument.getElementById(template);
         if (!elem)
             throw new Error("Cannot find template with ID " + template);
-        return new ko.templateSources.domElement(elem);
+        return new ko.templateSources.domElement(elem, templateParent);
     } else if ((template.nodeType == 1) || (template.nodeType == 8)) {
         // Anonymous template
         return new ko.templateSources.anonymousTemplate(template);
@@ -50,8 +50,8 @@ ko.templateEngine.prototype['makeTemplateSource'] = function(template, templateD
         throw new Error("Unknown template type: " + template);
 };
 
-ko.templateEngine.prototype['renderTemplate'] = function (template, bindingContext, options, templateDocument) {
-    var templateSource = this['makeTemplateSource'](template, templateDocument);
+ko.templateEngine.prototype['renderTemplate'] = function (template, bindingContext, options, templateDocument, templateParent) {
+    var templateSource = this['makeTemplateSource'](template, templateDocument, templateParent);
     return this['renderTemplateSource'](templateSource, bindingContext, options, templateDocument);
 };
 
