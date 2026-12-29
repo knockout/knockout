@@ -1,4 +1,53 @@
 var attrHtmlToJavaScriptMap = { 'class': 'className', 'for': 'htmlFor' };
+
+// URL-bearing attributes whose values must not carry script-bearing schemes.
+var attrUrlAttributes = {
+    'href': true, 'src': true, 'action': true, 'formaction': true,
+    'xlink:href': true, 'poster': true, 'data': true, 'cite': true,
+    'background': true, 'longdesc': true, 'manifest': true, 'ping': true
+};
+
+// Elements that load and execute/render the referenced resource in a
+// script-capable context when given a data: URL.
+var attrActiveContentElements = {
+    'script': true, 'iframe': true, 'object': true, 'embed': true
+};
+
+function sanitizeAttrUrlValue(element, attrName, attrValue) {
+    var normalizedAttrName = attrName.toLowerCase();
+    if (!attrUrlAttributes[normalizedAttrName]) {
+        return attrValue;
+    }
+    // Browsers strip leading C0 controls/space and remove tab/CR/LF anywhere
+    // in a URL before resolving its scheme, so normalize the same way before
+    // checking (e.g. " data:text/javascript,..." or "java\tscript:...").
+    var normalizedValue = attrValue.replace(/[\t\r\n]/g, '').replace(/^[\u0000-\u0020]+/, '').toLowerCase();
+    if (/^(?:javascript|vbscript):/.test(normalizedValue)) {
+        return '';
+    }
+    var dataMatch = /^data:([^;,]*)/.exec(normalizedValue);
+    if (dataMatch) {
+        var mediaType = dataMatch[1] || 'text/plain';
+        var isScriptBearing = /(?:java|ecma)script/.test(mediaType) ||
+            mediaType === 'text/html' ||
+            mediaType === 'application/xhtml+xml' ||
+            mediaType === 'image/svg+xml';
+        var tagName = element && element.tagName ? element.tagName.toLowerCase() : '';
+        // A data: URL with a script-bearing media type must never reach an
+        // active-content element (script/iframe/object/embed src or data),
+        // where e.g. data:text/javascript executes in the page origin for
+        // <script>. Navigable href/action targets are blocked as well.
+        // Inert uses such as data:image/png (or image/svg+xml) on <img>
+        // remain allowed.
+        if (isScriptBearing && (attrActiveContentElements[tagName] ||
+                normalizedAttrName === 'href' || normalizedAttrName === 'xlink:href' ||
+                normalizedAttrName === 'action' || normalizedAttrName === 'formaction')) {
+            return '';
+        }
+    }
+    return attrValue;
+}
+
 ko.bindingHandlers['attr'] = {
     'update': function(element, valueAccessor, allBindings) {
         var value = ko.utils.unwrapObservable(valueAccessor()) || {};
@@ -16,7 +65,7 @@ ko.bindingHandlers['attr'] = {
             if (toRemove) {
                 namespace ? element.removeAttributeNS(namespace, attrName) : element.removeAttribute(attrName);
             } else {
-                attrValue = attrValue.toString();
+                attrValue = sanitizeAttrUrlValue(element, attrName, attrValue.toString());
             }
 
             // In IE <= 7 and IE8 Quirks Mode, you have to use the JavaScript property name instead of the
