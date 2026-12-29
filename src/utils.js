@@ -395,7 +395,7 @@ ko.utils = (function () {
         registerEventHandler: function (element, eventType, handler) {
             var wrappedHandler = ko.utils.catchFunctionErrors(handler);
 
-            var mustUseAttachEvent = eventsThatMustBeRegisteredUsingAttachEvent[eventType];
+            var mustUseAttachEvent = Object.prototype.hasOwnProperty.call(eventsThatMustBeRegisteredUsingAttachEvent, eventType);
             if (!ko.options['useOnlyNativeEvents'] && !mustUseAttachEvent && jQueryInstance) {
                 if (!jQueryEventAttachName) {
                     jQueryEventAttachName = (typeof jQueryInstance(element)['on'] == 'function') ? 'on' : 'bind';
@@ -435,7 +435,7 @@ ko.utils = (function () {
                 jQueryInstance(element)['trigger'](eventType);
             } else if (typeof document.createEvent == "function") {
                 if (typeof element.dispatchEvent == "function") {
-                    var eventCategory = knownEventTypesByEventName[eventType] || "HTMLEvents";
+                    var eventCategory = (Object.prototype.hasOwnProperty.call(knownEventTypesByEventName, eventType) && knownEventTypesByEventName[eventType]) || "HTMLEvents";
                     var event = document.createEvent(eventCategory);
                     event.initEvent(eventType, true, true, window, 0, 0, 0, 0, 0, false, false, false, false, 0, element);
                     element.dispatchEvent(event);

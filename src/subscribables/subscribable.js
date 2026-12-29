@@ -46,7 +46,8 @@ function limitNotifySubscribers(value, event) {
 
 var ko_subscribable_fn = {
     init: function(instance) {
-        instance._subscriptions = { "change": [] };
+        instance._subscriptions = Object.create(null);
+        instance._subscriptions["change"] = [];
         instance._versionNumber = 1;
     },
 

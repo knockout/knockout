@@ -122,7 +122,7 @@ ko.expressionRewriting = (function () {
                 if (!callPreprocessHook(ko['getBindingHandler'](key)))
                     return;
 
-                if (twoWayBindings[key] && (writableVal = getWriteableValue(val))) {
+                if (Object.prototype.hasOwnProperty.call(twoWayBindings, key) && twoWayBindings[key] && (writableVal = getWriteableValue(val))) {
                     // For two-way bindings, provide a write method in case the value
                     // isn't a writable observable.
                     var writeKey = typeof twoWayBindings[key] == 'string' ? twoWayBindings[key] : key;
