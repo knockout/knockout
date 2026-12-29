@@ -95,3 +95,46 @@ describe('Binding: Attr', function() {
         expect(testNode.childNodes[0].getAttribute("class")).toEqual(null);
     });
 });
+
+
+describe('Binding: Attr URL sanitization', function() {
+    beforeEach(jasmine.prepareTestNode);
+
+    function bindAttr(html, url) {
+        testNode = document.createElement('div'); testNode.innerHTML = html;
+        ko.applyBindings({ url: url }, testNode);
+        return testNode.childNodes[0];
+    }
+
+    it('Should neutralize script-bearing data: URLs on script src', function() {
+        var payloads = [
+            'data:text/javascript,window.__pwned=42',
+            'data:application/javascript;base64,d2luZG93Ll9fcHduZWQ9NDI=',
+            ' data:text/javascript,window.__pwned=42',
+            '\tdata:text/javascript,window.__pwned=42'
+        ];
+        ko.utils.arrayForEach(payloads, function(payload) {
+            var element = bindAttr("<script data-bind='attr: { src: url }'><\/script>", payload);
+            expect(element.getAttribute('src')).toEqual('');
+        });
+    });
+
+    it('Should neutralize script-bearing data: URLs on iframe/object/embed', function() {
+        expect(bindAttr("<iframe data-bind='attr: { src: url }'></iframe>", 'data:text/html,<script>1<\/script>').getAttribute('src')).toEqual('');
+        expect(bindAttr("<iframe data-bind='attr: { src: url }'></iframe>", 'data:image/svg+xml,<svg onload=alert(1)>').getAttribute('src')).toEqual('');
+        expect(bindAttr("<object data-bind='attr: { data: url }'></object>", 'data:image/svg+xml,<svg onload=alert(1)>').getAttribute('data')).toEqual('');
+        expect(bindAttr("<embed data-bind='attr: { src: url }' />", 'data:text/html,<script>1<\/script>').getAttribute('src')).toEqual('');
+    });
+
+    it('Should neutralize javascript:/vbscript: in URL attributes', function() {
+        expect(bindAttr("<a data-bind='attr: { href: url }'></a>", 'javascript:alert(1)').getAttribute('href')).toEqual('');
+        expect(bindAttr("<a data-bind='attr: { href: url }'></a>", ' vbscript:msgbox(1)').getAttribute('href')).toEqual('');
+    });
+
+    it('Should allow https, relative, and inert data:image URLs', function() {
+        expect(bindAttr("<script data-bind='attr: { src: url }'><\/script>", 'https://example.com/app.js').getAttribute('src')).toEqual('https://example.com/app.js');
+        expect(bindAttr("<img data-bind='attr: { src: url }' />", 'data:image/png;base64,iVBORw0KGgo=').getAttribute('src')).toEqual('data:image/png;base64,iVBORw0KGgo=');
+        expect(bindAttr("<img data-bind='attr: { src: url }' />", 'data:image/svg+xml,<svg></svg>').getAttribute('src')).toEqual('data:image/svg+xml,<svg></svg>');
+        expect(bindAttr("<a data-bind='attr: { href: url }'></a>", '/relative/path').getAttribute('href')).toEqual('/relative/path');
+    });
+});
