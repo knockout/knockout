@@ -103,7 +103,7 @@ function applyExtenders(requestedExtenders) {
     var target = this;
     if (requestedExtenders) {
         ko.utils.objectForEach(requestedExtenders, function(key, value) {
-            var extenderHandler = ko.extenders[key];
+            var extenderHandler = Object.prototype.hasOwnProperty.call(ko.extenders, key) ? ko.extenders[key] : undefined;
             if (typeof extenderHandler == 'function') {
                 target = extenderHandler(target, value) || target;
             }

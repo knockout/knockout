@@ -2,7 +2,7 @@
     var defaultBindingAttributeName = "data-bind";
 
     ko.bindingProvider = function() {
-        this.bindingCache = {};
+        this.bindingCache = Object.create(null);
     };
 
     ko.utils.extend(ko.bindingProvider.prototype, {

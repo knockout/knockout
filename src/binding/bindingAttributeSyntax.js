@@ -20,7 +20,7 @@
 
     // Use an overridable method for retrieving binding handlers so that plugins may support dynamically created handlers
     ko['getBindingHandler'] = function(bindingKey) {
-        return ko.bindingHandlers[bindingKey];
+        return Object.prototype.hasOwnProperty.call(ko.bindingHandlers, bindingKey) ? ko.bindingHandlers[bindingKey] : undefined;
     };
 
     var inheritParentVm = {};
@@ -298,7 +298,7 @@
     }
 
     function validateThatBindingIsAllowedForVirtualElements(bindingName) {
-        var validator = ko.virtualElements.allowedBindings[bindingName];
+        var validator = Object.prototype.hasOwnProperty.call(ko.virtualElements.allowedBindings, bindingName) && ko.virtualElements.allowedBindings[bindingName];
         if (!validator)
             throw new Error("The binding '" + bindingName + "' cannot be used with virtual elements")
     }
@@ -355,7 +355,7 @@
     function topologicalSortBindings(bindings) {
         // Depth-first sort
         var result = [],                // The list of key/handler pairs that we will return
-            bindingsConsidered = {},    // A temporary record of which bindings are already in 'result'
+            bindingsConsidered = Object.create(null),    // A temporary record of which bindings are already in 'result'
             cyclicDependencyStack = []; // Keeps track of a depth-search so that, if there's a cycle, we know which bindings caused it
         ko.utils.objectForEach(bindings, function pushBinding(bindingKey) {
             if (!bindingsConsidered[bindingKey]) {
