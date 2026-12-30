@@ -9,6 +9,16 @@ describe('Binding: Attr', function() {
         expect(testNode.childNodes[0].getAttribute("second-attribute")).toEqual("true");
     });
 
+    it('Should neutralise dangerous URL schemes and event-handler attributes', function() {
+        var model = { url: "javascript:alert(1)", handler: "alert(2)", safe: "https://example.com/" };
+        testNode.innerHTML = "<a data-bind='attr: { href: url, onclick: handler }'></a>"
+            + "<a data-bind='attr: { href: safe }'></a>";
+        ko.applyBindings(model, testNode);
+        expect(testNode.childNodes[0].getAttribute("href")).toEqual("unsafe:javascript:alert(1)");
+        expect(testNode.childNodes[0].getAttribute("onclick")).toEqual(null);
+        expect(testNode.childNodes[1].getAttribute("href")).toEqual("https://example.com/");
+    });
+
     it('Should be able to set namespaced attribute values', function() {
         var model = { myValue: "first value" };
         testNode.innerHTML = [
